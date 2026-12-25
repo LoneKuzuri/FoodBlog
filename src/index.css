@@ -21,6 +21,11 @@ input {
   font: inherit;
 }
 
+button {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
 a,
 button,
 input {

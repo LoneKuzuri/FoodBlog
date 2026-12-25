@@ -24,6 +24,14 @@
   font-weight: 600;
 }
 
+.recipe-header .back-link,
+.recipe-state button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .recipe-page main {
   width: min(1180px, calc(100% - 48px));
   margin: 0 auto;
@@ -186,6 +194,9 @@
   .recipe-intro { padding: 48px 0 40px; }
   .recipe-tools { grid-template-columns: 1fr; gap: 8px; }
   .recipe-tools label { grid-column: auto; }
+  .recipe-tools input,
+  .recipe-tools select { min-height: 44px; }
   .recipe-grid { grid-template-columns: 1fr; }
   .recipe-image { height: 300px; }
+  .recipe-state button { width: 100%; }
 }
