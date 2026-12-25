@@ -1,140 +1,94 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
-import './SingleBlog.css';
+import { Link, useParams } from 'react-router-dom';
+import { documentToReactComponents } from '@contentful/rich-text-react-renderer';
+import { BLOCKS } from '@contentful/rich-text-types';
 import client from './contentful';
+import './SingleBlog.css';
+
+const imageUrl = (blog) => {
+  const url = blog?.fields?.image?.fields?.file?.url;
+  return url ? (url.startsWith('http') ? url : `https:${url}`) : null;
+};
 
 const SingleBlog = () => {
   const { id } = useParams();
-  const navigate = useNavigate();
-
   const [blog, setBlog] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [isSlidingOut, setIsSlidingOut] = useState(false); // fade-out control
 
   useEffect(() => {
-    const fetchSingle = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-
-        const res = await client.getEntry(id);
-        setBlog(res);
-
-      } catch (err) {
+    let active = true;
+    client.getEntry(id)
+      .then((entry) => active && setBlog(entry))
+      .catch((err) => {
         console.error('Error fetching single blog:', err);
-        setError('Failed to load this blog post');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchSingle();
+        active && setError('This recipe could not be loaded.');
+      })
+      .finally(() => active && setLoading(false));
+    return () => { active = false; };
   }, [id]);
 
-  const handleBackToBlog = () => {
-    setIsSlidingOut(true);
-    setTimeout(() => {
-      navigate('/blog');
-    }, 300);
+  if (loading) {
+    return <div className="article-state">Loading recipe…</div>;
+  }
+
+  if (error || !blog) {
+    return (
+      <div className="article-state">
+        <h1>{error ? 'Kitchen pause' : 'Recipe not found'}</h1>
+        <p>{error || 'This post may have been removed.'}</p>
+        <Link to="/blog">Back to recipes</Link>
+      </div>
+    );
+  }
+
+  const image = imageUrl(blog);
+  const content = typeof blog.fields.content === 'string'
+    ? blog.fields.content
+    : blog.fields.content;
+
+  const options = {
+    renderNode: {
+      [BLOCKS.EMBEDDED_ASSET]: (node) => {
+        const assetUrl = node.data.target.fields.file.url;
+        const url = assetUrl.startsWith('http') ? assetUrl : `https:${assetUrl}`;
+        return <img src={url} alt={node.data.target.fields.title || ''} />;
+      }
+    }
   };
 
-  const imageUrl = blog?.fields?.image?.fields?.file?.url
-    ? (blog.fields.image.fields.file.url.startsWith('http')
-        ? blog.fields.image.fields.file.url
-        : `https:${blog.fields.image.fields.file.url}`)
-    : null;
-
-  // Loading state
-  if (loading) {
-    return (
-      <div className="not-found">
-        <span className="dots">
-          <span className="dot"></span>
-          <span className="dot"></span>
-          <span className="dot"></span>
-        </span>
-      </div>
-    );
-  }
-
-  // Error state
-  if (error) {
-    return (
-      <div className="single-blog error-state">
-        <div className="top-actions">
-          <Link to="/" className="back-link">← Back to Home</Link>
-          <button onClick={() => navigate('/blog')} className="back-link secondary">
-            ← Back to Blog
-          </button>
-        </div>
-
-        <h1>Oops!</h1>
-        <p>{error}</p>
-
-        <button onClick={() => window.location.reload()} className="retry-button">
-          Try Again
-        </button>
-      </div>
-    );
-  }
-
-  // Not found
-  if (!blog) {
-    return (
-      <div className="single-blog error-state">
-        <div className="top-actions">
-          <Link to="/" className="back-link">← Back to Home</Link>
-          <button onClick={() => navigate('/blog')} className="back-link secondary">
-            ← Back to Blog
-          </button>
-        </div>
-
-        <h1>Blog not found</h1>
-        <p>This post may have been removed or the link is invalid.</p>
-      </div>
-    );
-  }
-
-  // content safe display
-  const contentValue =
-    typeof blog.fields.content === 'string'
-      ? blog.fields.content
-      : JSON.stringify(blog.fields.content, null, 2); // fallback if RichText object
-
   return (
-    <div className={`single-blog ${isSlidingOut ? 'slide-out' : ''}`}>
-      {/* ✅ Top navigation buttons */}
-      <div className="top-actions">
-        <Link to="/" className="back-link">← Back to Home</Link>
+    <article className="article-page">
+      <header className="article-header">
+        <Link className="brand" to="/" aria-label="Sunday Table home">
+          <span className="brand-mark">ST</span>
+          <span>Sunday Table</span>
+        </Link>
+        <Link className="back-link" to="/blog">← All recipes</Link>
+      </header>
 
-        <button onClick={handleBackToBlog} className="back-link secondary">
-          ← Back to Blog
-        </button>
+      <div className="article-title">
+        <p className="eyebrow">{blog.fields.category || 'From the kitchen'}</p>
+        <h1>{blog.fields.title}</h1>
+        {blog.fields.description && <p className="article-deck">{blog.fields.description}</p>}
+        <div className="article-meta">
+          <span>{blog.fields.author || 'Sunday Table'}</span>
+          <span>{new Date(blog.sys.createdAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}</span>
+        </div>
       </div>
 
-      {/* ✅ Image */}
-      {imageUrl ? (
-        <img
-          src={imageUrl}
-          alt={blog.fields.title || "Blog image"}
-          className="blog-detail-img"
-          loading="lazy"
-        />
-      ) : (
-        <div className="blog-detail-img fallback-img">No Image</div>
-      )}
+      {image
+        ? <img className="article-hero" src={image} alt={blog.fields.title || ''} />
+        : <div className="article-hero article-placeholder">Sunday Table</div>}
 
-      <h1>{blog.fields.title}</h1>
-
-      <div className="meta">
-        <span className="author">{blog.fields.author || 'Admin'}</span> ·{' '}
-        <span className="date">{blog.fields.date || 'Unknown date'}</span>
+      <div className="article-body">
+        {typeof content === 'string'
+          ? content.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)
+          : content?.nodeType
+            ? documentToReactComponents(content, options)
+            : <p>{blog.fields.description || 'Recipe details are coming soon.'}</p>}
       </div>
-
-      {/* ✅ Content */}
-      <pre className="content">{contentValue}</pre>
-    </div>
+    </article>
   );
 };
 

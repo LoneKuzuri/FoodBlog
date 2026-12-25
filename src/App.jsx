@@ -1,264 +1,196 @@
-// src/App.jsx
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import client from './blogpage/contentful';
 import './App.css';
 
+const categories = ['All', 'Breakfast', 'Dinner', 'Desserts', 'Vegetarian'];
+
+const imageUrl = (entry) =>
+  entry?.fields?.image?.fields?.file?.url
+    ? (entry.fields.image.fields.file.url.startsWith('http')
+        ? entry.fields.image.fields.file.url
+        : `https:${entry.fields.image.fields.file.url}`)
+    : null;
+
 function App() {
-  const [currentRecipe, setCurrentRecipe] = useState(0);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('All');
+  const [posts, setPosts] = useState([]);
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('All');
+  const [loading, setLoading] = useState(true);
 
-  // ✅ Add categories per recipe so filter works
-  const featuredRecipes = [
-    {
-      id: 1,
-      title: "Creamy Pasta Carbonara",
-      time: "20 mins",
-      difficulty: "Easy",
-      rating: 4.8,
-      emoji: "🍝",
-      category: "Dinner"
-    },
-    {
-      id: 2,
-      title: "Grilled Tofu Bowl",
-      time: "15 mins",
-      difficulty: "Easy",
-      rating: 4.6,
-      emoji: "🥗",
-      category: "Lunch"
-    },
-    {
-      id: 3,
-      title: "Chocolate Lava Cake",
-      time: "30 mins",
-      difficulty: "Medium",
-      rating: 4.9,
-      emoji: "🍰",
-      category: "Desserts"
-    },
-    {
-      id: 4,
-      title: "Fluffy Pancakes",
-      time: "18 mins",
-      difficulty: "Easy",
-      rating: 4.7,
-      emoji: "🥞",
-      category: "Breakfast"
-    },
-    {
-      id: 5,
-      title: "Spicy Snack Wrap",
-      time: "12 mins",
-      difficulty: "Easy",
-      rating: 4.5,
-      emoji: "🌯",
-      category: "Snacks"
-    }
-  ];
+  useEffect(() => {
+    let active = true;
+    client.getEntries({ content_type: 'blogPost', order: '-sys.createdAt', limit: 12 })
+      .then((response) => active && setPosts(response.items || []))
+      .catch((error) => console.error('Unable to load featured posts:', error))
+      .finally(() => active && setLoading(false));
+    return () => { active = false; };
+  }, []);
 
-  const categories = ['All', 'Breakfast', 'Lunch', 'Dinner', 'Desserts', 'Snacks'];
-
-  const filteredRecipes = useMemo(() => {
-    const term = searchTerm.trim().toLowerCase();
-
-    return featuredRecipes.filter((r) => {
-      const matchCategory = selectedCategory === 'All' || r.category === selectedCategory;
-      const matchSearch = !term || r.title.toLowerCase().includes(term);
-      return matchCategory && matchSearch;
+  const filteredPosts = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return posts.filter((post) => {
+      const searchable = [post.fields.title, post.fields.description, ...(post.fields.categories || [])]
+        .join(' ')
+        .toLowerCase();
+      return (!term || searchable.includes(term))
+        && (category === 'All' || searchable.includes(category.toLowerCase()));
     });
-  }, [searchTerm, selectedCategory]);
-
-  // Keep currentRecipe index valid after filtering
-  const activeRecipe = filteredRecipes[currentRecipe] || filteredRecipes[0];
-
-  const getRandomRecipe = () => {
-    if (!filteredRecipes.length) return;
-    const randomIndex = Math.floor(Math.random() * filteredRecipes.length);
-    setCurrentRecipe(randomIndex);
-  };
-
-  const handleSearch = () => {
-    // reset to first item after searching
-    setCurrentRecipe(0);
-  };
+  }, [posts, query, category]);
 
   return (
-    <div className="home">
-      {/* ✅ HERO */}
-      <section className="hero">
-        <div className="hero-inner">
-          <div className="hero-left">
-            <h1 className="hero-title">Delicious Recipes</h1>
-            <p className="hero-subtitle">
-              Explore tasty, quick, and healthy food ideas daily — and read cooking tips on our blog.
-            </p>
+    <div className="home" id="top">
+      <header className="site-header">
+        <Link className="brand" to="/" aria-label="Sunday Table home">
+          <span className="brand-mark">ST</span>
+          <span>Sunday Table</span>
+        </Link>
+        <nav aria-label="Primary navigation">
+          <Link to="/blog">Recipes</Link>
+          <a href="#journal">Journal</a>
+          <a href="#about">About</a>
+        </nav>
+      </header>
 
-            {/* ✅ Search Bar */}
-            <div className="search-bar">
-              <input
-                type="text"
-                placeholder="Search recipes..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                className="search-input"
-                aria-label="Search recipes"
-              />
-              <button className="search-btn" onClick={handleSearch} aria-label="Search">
-                🔍
-              </button>
+      <main>
+        <section className="hero">
+          <div className="hero-copy">
+            <p className="eyebrow">Everyday recipes for good company</p>
+            <h1>Cook something<br /><em>wonderful.</em></h1>
+            <p className="hero-lede">Simple, feel-good food for busy weeknights, slow Sundays, and all the tables in between.</p>
+            <Link className="button button-dark" to="/blog">Explore recipes <span aria-hidden="true">→</span></Link>
+          </div>
+          <div className="hero-image" role="img" aria-label="Seasonal dishes served on a table">
+            {posts[0] && imageUrl(posts[0])
+              ? <img src={imageUrl(posts[0])} alt="" />
+              : <div className="hero-placeholder">Seasonal favorites</div>}
+            <div className="hero-note">
+              <span>Today’s favorite</span>
+              <strong>{posts[0]?.fields?.title || 'A fresh table awaits'}</strong>
             </div>
+          </div>
+        </section>
 
-            {/* ✅ Category Filter */}
-            <div className="category-row" role="tablist" aria-label="Recipe categories">
-              {categories.map((category) => (
-                <button
-                  key={category}
-                  className={`category-chip ${selectedCategory === category ? 'active' : ''}`}
-                  onClick={() => {
-                    setSelectedCategory(category);
-                    setCurrentRecipe(0);
-                  }}
-                  role="tab"
-                  aria-selected={selectedCategory === category}
-                >
-                  {category}
-                </button>
+        <section className="discover" id="journal">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">Find your next favorite</p>
+              <h2>From the kitchen</h2>
+            </div>
+            <div className="search">
+              <label htmlFor="recipe-search">Search</label>
+              <input id="recipe-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Try “pasta”" />
+            </div>
+          </div>
+
+          <div className="category-list" aria-label="Recipe categories">
+            {categories.map((item) => (
+              <button className={category === item ? 'active' : ''} onClick={() => setCategory(item)} key={item}>{item}</button>
+            ))}
+          </div>
+
+          {loading ? (
+            <div className="post-grid">{[0, 1, 2].map((item) => <div className="post-skeleton" key={item} />)}</div>
+          ) : filteredPosts.length ? (
+            <div className="post-grid">
+              {filteredPosts.slice(0, 6).map((post, index) => (
+                <Link className={`post-card ${index === 0 ? 'post-card-featured' : ''}`} to={`/blog/${post.sys.id}`} key={post.sys.id}>
+                  <div className="post-image">
+                    {imageUrl(post) ? <img src={imageUrl(post)} alt="" loading="lazy" /> : <span>Sunday Table</span>}
+                  </div>
+                  <div className="post-copy">
+                    <span className="post-kicker">{post.fields.category || 'From the kitchen'}</span>
+                    <h3>{post.fields.title}</h3>
+                    {post.fields.description && <p>{post.fields.description}</p>}
+                    <span className="text-link">View recipe →</span>
+                  </div>
+                </Link>
               ))}
             </div>
-
-            {/* ✅ CTAs */}
-            <div className="cta-row">
-              <button className="primary-btn" onClick={getRandomRecipe}>
-                🎲 Surprise me
-              </button>
-
-              <Link to="/blog" className="link-btn">
-                Read Blogs →
-              </Link>
+          ) : (
+            <div className="no-results">
+              <h3>No dishes found</h3>
+              <p>Try another search or category.</p>
+              <button onClick={() => { setQuery(''); setCategory('All'); }}>Clear filters</button>
             </div>
+          )}
+        </section>
 
-            {/* ✅ Quick Stats */}
-            <div className="stats">
-              <div className="stat">
-                <span className="stat-number">500+</span>
-                <span className="stat-label">Recipes</span>
+        <section className="about" id="about">
+          <div className="about-heading">
+            <p className="eyebrow">Our story</p>
+            <h2>A little table with room for everyone.</h2>
+          </div>
+          <div className="about-copy">
+            <p className="about-lead">
+              Sunday Table started with a simple belief: memorable meals do not have to be complicated.
+            </p>
+            <p>
+              We share approachable recipes, practical kitchen ideas, and seasonal dishes made for real schedules
+              and real appetites. Whether you are cooking for a quiet night in or gathering a full house,
+              our goal is to help you feel at home in the kitchen.
+            </p>
+            <p>
+              Every recipe is created to be clear, comforting, and worth returning to—because the best food is
+              not just something to eat. It is a reason to slow down and share a moment.
+            </p>
+            <div className="about-values" aria-label="Our values">
+              <div>
+                <strong>Simple</strong>
+                <span>Clear steps and everyday ingredients</span>
               </div>
-              <div className="stat">
-                <span className="stat-number">50K+</span>
-                <span className="stat-label">Happy Cooks</span>
+              <div>
+                <strong>Seasonal</strong>
+                <span>Good food that follows the year</span>
               </div>
-              <div className="stat">
-                <span className="stat-number">4.8⭐</span>
-                <span className="stat-label">Rating</span>
+              <div>
+                <strong>Welcoming</strong>
+                <span>Recipes for cooks at every level</span>
               </div>
             </div>
           </div>
+        </section>
 
-          {/* ✅ Featured Card */}
-          <div className="hero-right">
-            <div className="featured-card">
-              <div className="featured-top">
-                <span className="badge">Recipe of the Day</span>
-                <span className="badge subtle">{activeRecipe?.category || 'All'}</span>
-              </div>
-
-              {filteredRecipes.length ? (
-                <>
-                  <div className="featured-emoji" aria-hidden="true">
-                    {activeRecipe.emoji}
-                  </div>
-                  <h3 className="featured-title">{activeRecipe.title}</h3>
-
-                  <div className="featured-meta">
-                    <span>⏱️ {activeRecipe.time}</span>
-                    <span>📊 {activeRecipe.difficulty}</span>
-                    <span>⭐ {activeRecipe.rating}</span>
-                  </div>
-
-                  {/* dots for filtered list */}
-                  <div className="dots">
-                    {filteredRecipes.map((_, index) => (
-                      <button
-                        key={index}
-                        className={`dot ${index === currentRecipe ? 'active' : ''}`}
-                        onClick={() => setCurrentRecipe(index)}
-                        aria-label={`Select recipe ${index + 1}`}
-                      />
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="empty-state">
-                    <h3>No recipes found</h3>
-                    <p>Try a different keyword or category.</p>
-                    <button
-                      className="secondary-btn"
-                      onClick={() => {
-                        setSearchTerm('');
-                        setSelectedCategory('All');
-                        setCurrentRecipe(0);
-                      }}
-                    >
-                      Reset filters
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-
-            {/* ✅ Feature list */}
-            <ul className="feature-list">
-              <li>✅ Quick recipes</li>
-              <li>🍓 Healthy ingredients</li>
-              <li>🔥 Easy-to-follow steps</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      {/* ✅ Quick Links */}
-      <section className="quick-section">
-        <h2 className="section-title">Explore</h2>
-        <div className="quick-grid">
-          <Link to="/categories" className="quick-card">
-            <div className="quick-icon">📚</div>
-            <div>
-              <h3>Browse Categories</h3>
-              <p>Find recipes by meals & cravings.</p>
-            </div>
-          </Link>
-
-          <Link to="/favorites" className="quick-card">
-            <div className="quick-icon">❤️</div>
-            <div>
-              <h3>My Favorites</h3>
-              <p>Save and revisit your best picks.</p>
-            </div>
-          </Link>
-
-          <Link to="/about" className="quick-card">
-            <div className="quick-icon">ℹ️</div>
-            <div>
-              <h3>About Us</h3>
-              <p>Learn about our cooking journey.</p>
-            </div>
-          </Link>
-        </div>
-
-        {/* ✅ Blog CTA */}
-        <div className="blog-cta">
+        <section className="newsletter">
           <div>
-            <h3>Want cooking tips & recipes?</h3>
-            <p>Read our latest blog posts and improve your cooking every day.</p>
+            <p className="eyebrow">Notes from our kitchen</p>
+            <h2>Good food, delivered occasionally.</h2>
           </div>
-          <Link to="/blog" className="primary-btn">
-            Go to Blog
-          </Link>
+          <form onSubmit={(event) => event.preventDefault()}>
+            <label className="sr-only" htmlFor="email">Email address</label>
+            <input id="email" type="email" placeholder="Email address" />
+            <button type="submit">Join the table</button>
+          </form>
+        </section>
+      </main>
+
+      <footer className="site-footer">
+        <div className="footer-main">
+          <div className="footer-brand">
+            <Link className="brand" to="/"><span className="brand-mark">ST</span><span>Sunday Table</span></Link>
+            <p>Approachable recipes and kitchen notes for everyday gathering.</p>
+          </div>
+          <div className="footer-links">
+            <div>
+              <h3>Explore</h3>
+              <Link to="/blog">All recipes</Link>
+              <a href="#journal">From the kitchen</a>
+              <a href="#about">Our story</a>
+            </div>
+            <div>
+              <h3>Sunday Table</h3>
+              <a href="#about">About</a>
+              <a href="#email">Newsletter</a>
+              <Link to="/blog">Recipe index</Link>
+            </div>
+          </div>
         </div>
-      </section>
+        <div className="footer-bottom">
+          <p>© {new Date().getFullYear()} Sunday Table</p>
+          <p>Recipes for real life.</p>
+          <a href="#top">Back to top ↑</a>
+        </div>
+      </footer>
     </div>
   );
 }
